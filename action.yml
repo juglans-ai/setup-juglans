@@ -1,0 +1,56 @@
+name: 'Setup Juglans'
+description: 'Install the Juglans CLI'
+branding:
+  icon: 'terminal'
+  color: 'green'
+
+inputs:
+  version:
+    description: 'Juglans version to install (e.g. "0.2.7"). Defaults to latest.'
+    required: false
+    default: 'latest'
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Detect platform
+      id: platform
+      shell: bash
+      run: |
+        OS=$(uname -s | tr '[:upper:]' '[:lower:]')
+        ARCH=$(uname -m)
+        case "$OS" in
+          linux)  OS="linux" ;;
+          darwin) OS="darwin" ;;
+          *)      echo "::error::Unsupported OS: $OS"; exit 1 ;;
+        esac
+        case "$ARCH" in
+          x86_64|amd64)   ARCH="x64" ;;
+          aarch64|arm64)  ARCH="arm64" ;;
+          *)              echo "::error::Unsupported arch: $ARCH"; exit 1 ;;
+        esac
+        echo "platform=${OS}-${ARCH}" >> $GITHUB_OUTPUT
+
+    - name: Resolve version
+      id: version
+      shell: bash
+      run: |
+        if [ "${{ inputs.version }}" = "latest" ]; then
+          VERSION=$(curl -s https://api.github.com/repos/juglans-ai/juglans/releases/latest | grep '"tag_name":' | sed -E 's/.*"v([^"]+)".*/\1/')
+        else
+          VERSION="${{ inputs.version }}"
+        fi
+        echo "version=${VERSION}" >> $GITHUB_OUTPUT
+
+    - name: Download and install
+      shell: bash
+      run: |
+        ASSET="juglans-${{ steps.platform.outputs.platform }}.tar.gz"
+        URL="https://github.com/juglans-ai/juglans/releases/download/v${{ steps.version.outputs.version }}/${ASSET}"
+        echo "::group::Installing Juglans v${{ steps.version.outputs.version }}"
+        curl -fsSL "$URL" -o "/tmp/${ASSET}"
+        tar -xzf "/tmp/${ASSET}" -C /tmp
+        sudo mv /tmp/juglans /usr/local/bin/
+        chmod +x /usr/local/bin/juglans
+        echo "::endgroup::"
+        juglans --version
